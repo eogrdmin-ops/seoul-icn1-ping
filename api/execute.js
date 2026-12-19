@@ -1,19 +1,16 @@
 // POST /api/execute — signed-request PROXY (no private key on Vercel).
 // VM sends {method, path, query, signature, dry_run} signed with Ed25519
-// on the VM, wrapped in an HMAC webhook (x-apex-ts / x-apex-sig).
-// Env: WEBHOOK_SECRET, BINANCE_API_KEY, EXECUTOR_LIVE.
+// on the VM. The signature itself is the authentication (Binance verifies
+// it); executor checks allowlist + timestamp freshness + signature format.
+// Env: BINANCE_API_KEY, EXECUTOR_LIVE.
 // Gate: mutating requests (marginType/leverage/order POST/DELETE) forward
 // only when EXECUTOR_LIVE=1 AND dry_run!==true. Read-only GET account/order
 // forwards for connection verification; it cannot move funds or orders.
-import { verifyWebhook, validateProxyRequest, forwardSigned, MUTATING } from "../lib.mjs";
+import { validateProxyRequest, forwardSigned, MUTATING } from "../lib.mjs";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
   const raw = typeof req.body === "string" ? req.body : JSON.stringify(req.body || {});
-  const secret = process.env.WEBHOOK_SECRET || "";
-  if (!verifyWebhook(secret, req.headers["x-apex-ts"], raw, req.headers["x-apex-sig"])) {
-    return res.status(401).json({ error: "bad webhook signature or stale ts" });
-  }
   let r; try { r = JSON.parse(raw); } catch { return res.status(400).json({ error: "bad json" }); }
   const errs = validateProxyRequest(r);
   if (errs.length) return res.status(400).json({ error: "invalid proxy request", errs });
