@@ -1,12 +1,12 @@
 // Shared logic for APEX QUANT Vercel Seoul (icn1) Binance futures PROXY.
 // Security redesign: the Ed25519 private key NEVER leaves the VM.
 // The VM signs the Binance query string itself and sends {method, path,
-// query, signature} over an HMAC-authenticated webhook. This executor only
+// query, signature}. The Ed25519 signature itself is the authentication:
+// Binance rejects any request whose signature does not verify against the
+// registered public key, so no webhook secret is needed. This executor only
 // attaches the BINANCE_API_KEY header and forwards to fapi.binance.com.
 // Even a full Vercel env leak yields no signing key: API key alone cannot
 // place orders (every Binance request needs a valid Ed25519 signature).
-import crypto from "node:crypto";
-
 export const FAPI = "https://fapi.binance.com";
 
 // Exact allowlist. Anything else is refused before any network call.
@@ -24,18 +24,6 @@ export const MUTATING = new Set([
   "POST /fapi/v1/order",
   "DELETE /fapi/v1/order",
 ]);
-
-export function hmacHex(secret, msg) {
-  return crypto.createHmac("sha256", secret).update(msg).digest("hex");
-}
-
-export function verifyWebhook(secret, ts, rawBody, sigHex, nowMs = Date.now()) {
-  if (!secret || !ts || !sigHex) return false;
-  if (Math.abs(nowMs - Number(ts)) > 60_000) return false;
-  const expect = hmacHex(secret, `${ts}.${rawBody}`);
-  const a = Buffer.from(expect), b = Buffer.from(String(sigHex));
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
 
 export function validateProxyRequest(r) {
   const errs = [];
