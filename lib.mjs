@@ -17,12 +17,17 @@ export const ALLOWED = new Set([
   "POST /fapi/v1/order",
   "GET /fapi/v1/order",
   "DELETE /fapi/v1/order",
+  "POST /fapi/v1/algoOrder",
+  "GET /fapi/v1/algoOrder",
+  "DELETE /fapi/v1/algoOrder",
 ]);
 export const MUTATING = new Set([
   "POST /fapi/v1/marginType",
   "POST /fapi/v1/leverage",
   "POST /fapi/v1/order",
   "DELETE /fapi/v1/order",
+  "POST /fapi/v1/algoOrder",
+  "DELETE /fapi/v1/algoOrder",
 ]);
 
 export function validateProxyRequest(r) {
