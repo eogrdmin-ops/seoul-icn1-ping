@@ -1,4 +1,4 @@
-module.exports = async (req, res) => {
+export default async (req, res) => {
   const startedAt = Date.now();
   const target = 'https://fapi.binance.com/fapi/v1/ping';
   try {
