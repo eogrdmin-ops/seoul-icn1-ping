@@ -20,6 +20,13 @@ export const ALLOWED = new Set([
   "POST /fapi/v1/algoOrder",
   "GET /fapi/v1/algoOrder",
   "DELETE /fapi/v1/algoOrder",
+  // Read-only full protective-order / position verification (2026-12-20
+  // safety gate). GET only: these can never place, cancel, or move funds.
+  // Needed to verify browser-entered positions (e.g. VIRTUAL) whose
+  // clientAlgoId is unknown, and to detect residual algo orders.
+  "GET /fapi/v1/openAlgoOrders",
+  "GET /fapi/v1/openOrders",
+  "GET /fapi/v2/positionRisk",
 ]);
 export const MUTATING = new Set([
   "POST /fapi/v1/marginType",
