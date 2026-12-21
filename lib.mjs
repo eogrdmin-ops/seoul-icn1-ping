@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 // Shared logic for APEX QUANT Vercel Seoul (icn1) Binance futures PROXY.
 // Security redesign: the Ed25519 private key NEVER leaves the VM.
 // The VM signs the Binance query string itself and sends {method, path,
@@ -17,6 +19,8 @@ export const ALLOWED = new Set([
   "POST /fapi/v1/order",
   "GET /fapi/v1/order",
   "DELETE /fapi/v1/order",
+  // Conditional TP/SL moved to the Algo Order API on 2025-12-09;
+  // POST /fapi/v1/order rejects them with -4120.
   "POST /fapi/v1/algoOrder",
   "GET /fapi/v1/algoOrder",
   "DELETE /fapi/v1/algoOrder",
@@ -61,4 +65,48 @@ export async function forwardSigned({ apiKey, method, path, query, signature, fe
   const text = await res.text();
   let body; try { body = JSON.parse(text); } catch { body = { raw: text.slice(0, 500) }; }
   return { status: res.status, body };
+}
+
+// ---- Deployed-code self-hash (2026-12-20 security gate) ----
+// The VM sender hashes its local deploy_repo copies and refuses new
+// entries unless the live executor reports identical SHA-256 hashes
+// for the exact files that can place/cancel orders. Hashes are
+// computed from the deployed files at runtime, never from a committed
+// manifest number, so editing code without updating the VM copy (or
+// vice versa) fails closed. Exits are never gated on this check.
+export const HASHED_FILES = ["lib.mjs", "api/execute.js", "api/ping.js", "api/filters.js"];
+let _hashCache = null;
+export function codeHashes() {
+  if (_hashCache) return _hashCache;
+  const file_hashes = {};
+  for (const name of HASHED_FILES) {
+    try {
+      const bytes = readFileSync(new URL("./" + name, import.meta.url));
+      file_hashes[name] = createHash("sha256").update(bytes).digest("hex");
+    } catch {
+      file_hashes[name] = null; // unreadable -> mismatch -> fail closed
+    }
+  }
+  const lines = HASHED_FILES.slice().sort().map((n) => `${n}:${file_hashes[n]}`).join("\n");
+  const build_id = createHash("sha256").update(lines).digest("hex");
+  _hashCache = { file_hashes, build_id };
+  return _hashCache;
+}
+
+// ---- Futures symbol filters (public exchangeInfo, parsed server-side) ----
+// Spot step/tick proxies are banned: quantity step, price tick and
+// minimum notional must come from the USD-M futures contract itself.
+export function parseFuturesFilters(info, symbol) {
+  const sym = (info && info.symbols || []).find((s) => s.symbol === symbol);
+  if (!sym) return null;
+  const out = { symbol, status: sym.status || null, step: 0, tick: 0,
+                min_notional: 0, min_qty: 0, market_step: 0 };
+  for (const f of sym.filters || []) {
+    if (f.filterType === "LOT_SIZE") { out.step = Number(f.stepSize); out.min_qty = Number(f.minQty); }
+    else if (f.filterType === "MARKET_LOT_SIZE") { out.market_step = Number(f.stepSize); }
+    else if (f.filterType === "PRICE_FILTER") { out.tick = Number(f.tickSize); }
+    else if (f.filterType === "MIN_NOTIONAL") { out.min_notional = Number(f.notional); }
+  }
+  if (!(out.step > 0) || !(out.tick > 0) || !(out.min_notional > 0)) return null;
+  return out;
 }

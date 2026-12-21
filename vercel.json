@@ -1,1 +1,1 @@
-{}
+{"regions": ["icn1"], "functions": {"api/ping.js": {"includeFiles": "{lib.mjs,api/execute.js,api/ping.js,api/filters.js}"}, "api/execute.js": {"includeFiles": "{lib.mjs,api/execute.js,api/ping.js,api/filters.js}"}}}
