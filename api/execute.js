@@ -6,7 +6,7 @@
 // Gate: mutating requests (marginType/leverage/order POST/DELETE) forward
 // only when EXECUTOR_LIVE=1 AND dry_run!==true. Read-only GET account/order
 // forwards for connection verification; it cannot move funds or orders.
-import { validateProxyRequest, forwardSigned, MUTATING } from "../lib.mjs";
+import { validateProxyRequest, forwardSigned, MUTATING, codeHashes } from "../lib.mjs";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
@@ -20,13 +20,13 @@ export default async function handler(req, res) {
   const region = process.env.VERCEL_REGION || "unknown";
   const live = process.env.EXECUTOR_LIVE === "1" && r.dry_run !== true;
   if (MUTATING.has(key) && !live) {
-    return res.status(200).json({ dry_run: true, region, intended: { method, path: r.path, query: r.query } });
+    return res.status(200).json({ dry_run: true, region, build_id: codeHashes().build_id, intended: { method, path: r.path, query: r.query } });
   }
   const apiKey = process.env.BINANCE_API_KEY || "";
   if (!apiKey) return res.status(500).json({ error: "BINANCE_API_KEY not set; refusing", region });
   try {
     const up = await forwardSigned({ apiKey, method, path: r.path, query: r.query, signature: r.signature });
-    return res.status(up.status).json({ region, upstream_status: up.status, body: up.body });
+    return res.status(up.status).json({ region, build_id: codeHashes().build_id, upstream_status: up.status, body: up.body });
   } catch (e) {
     return res.status(502).json({ error: String(e.message), region });
   }
